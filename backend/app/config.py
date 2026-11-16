@@ -30,6 +30,10 @@ class Config:
     # máy khác) — CHỈ mở được /api/ranh-gml/*, khác IMPORT_TOKEN (mở mọi
     # endpoint nhập liệu/quản trị) nên phát ra ngoài an toàn hơn.
     RANH_GML_TOKEN = os.getenv("RANH_GML_TOKEN", "")
+    # Mã riêng cho tool desktop thuadatgml chạy ở máy khác (GML, MPLIS, GCN,
+    # Nhóm 3 theo ranh dự án, Ứng thửa) — CHỈ mở /api/tool/* (xem
+    # routes/tool_routes.py), phát cho người dùng tool thay cho mật khẩu CSDL.
+    TOOL_TOKEN = os.getenv("TOOL_TOKEN", "")
     # Link Google Sheet danh mục hồ sơ gốc (chia sẻ "bất kỳ ai có link") — đồng bộ
     # định kỳ vào danh_muc_trong_kho, xem services/danh_muc_kho_service.py. Chỉ
     # đặt trong backend/.env (link chứa dữ liệu người sử dụng đất).
