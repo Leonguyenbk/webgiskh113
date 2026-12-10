@@ -22,6 +22,15 @@ export async function request(
 
   const headers = {};
   if (token) headers["X-Import-Token"] = token;
+  // Token tài khoản xã (xem authService.js) — backend dùng để quyết định có
+  // trả tên chủ/địa chỉ thửa hay không. Đọc thẳng localStorage để tránh
+  // import vòng với authService.
+  try {
+    const phien = JSON.parse(localStorage.getItem("webgis_tai_khoan_xa") || "null");
+    if (phien?.token) headers.Authorization = `Bearer ${phien.token}`;
+  } catch {
+    /* chặn lưu trữ: gửi không kèm token */
+  }
   if (!isFormData) headers["Content-Type"] = "application/json";
 
   const response = await fetch(`${API_URL}${path}${query}`, {

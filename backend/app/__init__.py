@@ -13,6 +13,10 @@ def create_app() -> Flask:
 
     cors.init_app(app, resources={r"/api/*": {"origins": Config().allowed_origins}})
 
+    from .chan_bot import init_chan_bot
+
+    init_chan_bot(app)
+
     _register_blueprints(app)
     _register_error_handlers(app)
 
@@ -21,6 +25,7 @@ def create_app() -> Flask:
 
 def _register_blueprints(app: Flask) -> None:
     from .routes.admin_routes import admin_bp
+    from .routes.auth_routes import auth_bp
     from .routes.ban_do_nen_routes import ban_do_nen_bp
     from .routes.danhmuchoso_routes import danhmuchoso_bp
     from .routes.gcn_routes import gcn_bp
@@ -34,7 +39,7 @@ def _register_blueprints(app: Flask) -> None:
 
     for blueprint in (
         health_bp, parcel_bp, gcn_bp, admin_bp, mplis_bp, nhom4_bp, ranh_thon_bp, ban_do_nen_bp,
-        danhmuchoso_bp, ranh_gml_bp, tool_bp,
+        danhmuchoso_bp, ranh_gml_bp, tool_bp, auth_bp,
     ):
         app.register_blueprint(blueprint)
 

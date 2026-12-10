@@ -182,6 +182,33 @@ def phan_loai_for_keys(
     return out, None
 
 
+def keys_khong_ghi_nhan(
+    ma_xa: str, keys: list[tuple[int, int]]
+) -> tuple[dict[tuple[int, int], str] | None, tuple | None]:
+    """04/12/2026: các cặp (so_to, so_thua) đang nộp nằm trong
+    public.nhom12_loai_tru (thửa đã TRẢ LẠI, không ghi nhận — VD UBND phường
+    BMT 24133 hồ sơ quét không đạt) -> {(so_to, so_thua): ly_do}. Chặn nộp
+    lại qua form; xóa dòng khỏi bảng đó là thửa được nộp bình thường."""
+    out: dict[tuple[int, int], str] = {}
+    for so_to, thua_list in _thua_by_to(keys).items():
+        in_list = ",".join(str(v) for v in thua_list)
+        response, error_response = supabase_client.rest_request(
+            "GET",
+            "nhom12_loai_tru",
+            params={
+                "select": "so_to,so_thua,ly_do",
+                "ma_xa": f"eq.{ma_xa}",
+                "so_to": f"eq.{so_to}",
+                "so_thua": f"in.({in_list})",
+            },
+        )
+        rows, error_response = _json_or_error(response, error_response)
+        if error_response:
+            return None, error_response
+        out.update(((row["so_to"], row["so_thua"]), row.get("ly_do") or "") for row in rows)
+    return out, None
+
+
 def get_dia_chi_thua_dat(ma_xa: str, so_to: int, so_thua: int):
     """Địa chỉ thửa đất tự sinh cho biểu Nhóm 4 — RPC get_dia_chi_thua_dat
     (xem supabase/schema.sql). Trả về chuỗi "Thôn ..., Xã ..., tỉnh Đắk Lắk"

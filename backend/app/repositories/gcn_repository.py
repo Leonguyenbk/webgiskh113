@@ -296,3 +296,11 @@ def update_du_lieu_gcn_row(row_id: int, madvhc_soto_sothua: str, updates: dict):
         extra_headers={"Content-Type": "application/json", "Prefer": "return=representation"},
     )
     return _json_or_error(response, error_response)
+
+
+def tong_hop_hsq_xa():
+    # Trang "/tong-hop-hsq": bảng cache do scripts/bao_cao_hsq_xa.py tính định kỳ.
+    response, error_response = supabase_client.rest_request(
+        "GET", "bao_cao_hsq_xa_cache", params={"select": "*", "order": "thu_tu.asc"}
+    )
+    return _json_or_error(response, error_response)

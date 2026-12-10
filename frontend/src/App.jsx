@@ -30,7 +30,8 @@ import MapSheetTilesLayer from "./components/map/MapSheetTilesLayer";
 import MapSheetTilesLoader from "./components/map/MapSheetTilesLoader";
 import RanhThonOverlayLoader from "./components/map/RanhThonOverlayLoader";
 import ParcelInfoPanel from "./components/parcel/ParcelInfoPanel";
-import { getXaList } from "./services/parcelService";
+import DangNhapXa from "./components/auth/DangNhapXa";
+import { dinhViThua, getXaList } from "./services/parcelService";
 import { getRanhGioiThonAllCached, getRanhGioiXaCached } from "./services/ranhThonService";
 import { searchBanDoNen } from "./services/mapSheetService";
 import {
@@ -189,6 +190,10 @@ export default function App({ onNavigateTools, onNavigateNhom4 }) {
   const [soThua, setSoThua] = useState("");
   const [submittedFilters, setSubmittedFilters] = useState(null);
   const [filtersOpen, setFiltersOpen] = useState(true);
+  // Tìm nhanh theo tọa độ Google Maps / mã định danh thửa (02/12/2026).
+  const [viTriQuery, setViTriQuery] = useState("");
+  const [viTriLoading, setViTriLoading] = useState(false);
+  const [viTriMsg, setViTriMsg] = useState("");
 
   // Đóng/mở bộ lọc cũng đổi chiều cao vùng bản đồ trên điện thoại
   // (.shell.filtersCollapsed, xem styles.css) — cùng lý do phải tự gọi
@@ -476,6 +481,58 @@ export default function App({ onNavigateTools, onNavigateNhom4 }) {
     setFiltersOpen(false);
   }, [maXa, requestNhom, chiNhom3TrongDsGuiXa, soTo, soThua, tenThon]);
 
+  // Nhập "vĩ độ, kinh độ" (hoặc "kinh độ, vĩ độ"), dán link Google Maps, hoặc
+  // mã định danh thửa -> backend tìm thửa chứa điểm đó -> tra cứu đúng thửa
+  // (xã + tờ + thửa) như bấm Tra cứu, panel thông tin tự mở vì ra 1 thửa.
+  const handleDinhVi = useCallback(async () => {
+    const q = viTriQuery.trim();
+    if (!q) return;
+    setViTriLoading(true);
+    setViTriMsg("");
+    try {
+      const res = await dinhViThua(q);
+      const thua = res?.thua;
+      if (!thua) {
+        setViTriMsg("Không có thửa đất nào tại vị trí này (trong bán kính ~50 m).");
+        if (mapInstance && res?.lat) mapInstance.setView([res.lat, res.lng], 18);
+        return;
+      }
+      setViTriMsg(
+        thua.chua_diem
+          ? `${thua.ten_xa || thua.ma_xa}: tờ ${thua.so_to}, thửa ${thua.so_thua}`
+          : `Điểm không nằm trong thửa nào — thửa gần nhất cách ${thua.cach_m} m: ` +
+              `${thua.ten_xa || thua.ma_xa}, tờ ${thua.so_to}, thửa ${thua.so_thua}`,
+      );
+      setMaXa(thua.ma_xa);
+      setXaQuery(thua.ten_xa || thua.ma_xa);
+      setXaDropdownOpen(false);
+      setNhom([]);
+      setChiNhom3TrongDsGuiXa(false);
+      setTenThon("");
+      setSoTo(String(thua.so_to));
+      setSoThua(String(thua.so_thua));
+      setSelected(null);
+      setSelectedIds(new Set());
+      setOnlySelected(false);
+      setQuery("");
+      setNearMeRequest(null);
+      setViewportSearchActive(false);
+      setSubmittedFilters({
+        maXa: thua.ma_xa,
+        nhom: [],
+        chiTrongDsGuiXa: false,
+        soTo: String(thua.so_to),
+        soThua: String(thua.so_thua),
+        tenThon: "",
+      });
+      setFiltersOpen(false);
+    } catch (err) {
+      setViTriMsg(err.message || "Không tìm được");
+    } finally {
+      setViTriLoading(false);
+    }
+  }, [viTriQuery, mapInstance]);
+
   const handleNearMe = useCallback(() => {
     if (!myPosition) return;
 
@@ -746,6 +803,8 @@ export default function App({ onNavigateTools, onNavigateNhom4 }) {
           onMeta={handleMeta}
         />
 
+        <DangNhapXa />
+
         <a
           className="backLink"
           href="/tools"
@@ -975,6 +1034,34 @@ export default function App({ onNavigateTools, onNavigateNhom4 }) {
                   </button>
                 )}
               </div>
+
+              <div className="filterDivider">
+                <span>hoặc tìm theo Google Maps</span>
+              </div>
+              <div>
+                <label htmlFor="filterViTri">Tọa độ / link Google Maps / mã định danh thửa</label>
+                <input
+                  id="filterViTri"
+                  className="filterInput"
+                  value={viTriQuery}
+                  onChange={(event) => setViTriQuery(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") handleDinhVi();
+                  }}
+                  placeholder="VD: 12.6801, 108.0412 hoặc w6kb4s35hdzz"
+                />
+              </div>
+              <div className="filterActions">
+                <button
+                  type="button"
+                  className="searchButton"
+                  onClick={handleDinhVi}
+                  disabled={!viTriQuery.trim() || viTriLoading}
+                >
+                  {viTriLoading ? "Đang tìm…" : "Tìm thửa"}
+                </button>
+              </div>
+              {viTriMsg && <div className="filterHint">{viTriMsg}</div>}
 
               {/* Không cần trên điện thoại — ưu tiên bản đồ lớn để xác định
                   vị trí thửa, xem @media (max-width: 760px) trong styles.css. */}

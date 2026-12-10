@@ -368,6 +368,25 @@ def _kiem_tra_thua(payload: dict):
                 409,
             )
 
+    # 04/12/2026: thửa đã TRẢ LẠI, không ghi nhận (public.nhom12_loai_tru —
+    # VD UBND phường BMT 24133, hồ sơ quét không đạt) -> không nhận nộp lại.
+    khong_ghi_nhan, error_response = nhom4_repository.keys_khong_ghi_nhan(ma_xa, cap_dang_nop)
+    if error_response:
+        return None, None, error_response
+    for so_to, so_thua, _key in parcel_keys:
+        if (so_to, so_thua) in khong_ghi_nhan:
+            return None, None, (
+                jsonify(
+                    {
+                        "error": (
+                            f"Thửa {so_thua}, tờ {so_to} đã bị trả lại (hồ sơ quét không đạt yêu cầu) "
+                            "— không nhận nộp lại biểu. Liên hệ Chi nhánh để được hướng dẫn."
+                        )
+                    }
+                ),
+                409,
+            )
+
     return seen_in_payload, parcel_keys, None
 
 
@@ -512,17 +531,35 @@ def submit_ho_so(payload: dict, files_by_parcel: list[dict] | None, shared_files
             else None
         )
 
-        # Dùng chung hồ sơ quét: ghi ĐÚNG 1 bộ file (đặt tên theo thửa đầu),
-        # mọi thửa trong lượt nộp trỏ cùng bộ file đó — không nhân bản.
-        thua0 = (parcels[0].get("thua") or {}) if parcels else {}
-        file_info, error_response = _upload_files(
-            ma_xa, payload.get("ten_xa"),
-            _base_name_cho_thua(_to_int(thua0.get("so_to")), _to_int(thua0.get("so_thua"))),
-            chinh_suffix, chinh_bytes, phu_bytes, tbxn_bytes,
-        )
-        if error_response:
-            return None, error_response
-        file_info_list = [dict(file_info) for _ in parcels]
+        if da_co_gcn:
+            # Đã có GCN: mọi thửa cùng 1 số phát hành -> ghi ĐÚNG 1 bộ file
+            # "<sph>-GCN.pdf", mọi thửa trỏ cùng bộ đó (quy định 13/11).
+            thua0 = (parcels[0].get("thua") or {}) if parcels else {}
+            file_info, error_response = _upload_files(
+                ma_xa, payload.get("ten_xa"),
+                _base_name_cho_thua(_to_int(thua0.get("so_to")), _to_int(thua0.get("so_thua"))),
+                chinh_suffix, chinh_bytes, phu_bytes, tbxn_bytes,
+            )
+            if error_response:
+                return None, error_response
+            file_info_list = [dict(file_info) for _ in parcels]
+        else:
+            # Chưa có giấy (19/11/2026): 1 đơn kê khai nhiều thửa vẫn phải
+            # NHÂN BẢN hồ sơ quét cho TỪNG thửa, tên file khớp sophathanhgcn
+            # của chính thửa đó (CHUACOGIAY_<xã>_<tờ>_<thửa>-DDK/-GT/-TBXN.pdf)
+            # — trước đây chỉ ghi 1 bộ theo tên thửa đầu nên các thửa sau
+            # trỏ vào file mang tên thửa khác.
+            file_info_list = []
+            for parcel in parcels:
+                thua = parcel.get("thua") or {}
+                file_info, error_response = _upload_files(
+                    ma_xa, payload.get("ten_xa"),
+                    _base_name_cho_thua(_to_int(thua.get("so_to")), _to_int(thua.get("so_thua"))),
+                    chinh_suffix, chinh_bytes, phu_bytes, tbxn_bytes,
+                )
+                if error_response:
+                    return None, error_response
+                file_info_list.append(file_info)
     else:
         file_info_list = []
         for parcel, files in zip(parcels, files_by_parcel):

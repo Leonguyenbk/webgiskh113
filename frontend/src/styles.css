@@ -1657,3 +1657,41 @@ label[for="mplisCookie"] {
 
 /* Trang ẩn /nhom-4-ai: danh sách cảnh báo AI cần người dùng soát lại. */
 .nhom4AiCanhBao { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 4px; font-size: 13px; }
+
+/* Đăng nhập tài khoản xã (components/auth/DangNhapXa.jsx) */
+.dangNhapXa { position: relative; margin-left: 18px; }
+.dangNhapXa .dangNhapNut { margin-left: 0; cursor: pointer; font-family: inherit; }
+.dangNhapMenu {
+  position: absolute; right: 0; top: calc(100% + 6px); z-index: 2000; min-width: 220px;
+  background: #fff; color: #1f2937; border-radius: 10px; box-shadow: 0 8px 24px #0003; padding: 6px; display: grid; gap: 2px;
+}
+.dangNhapMenuTen { padding: 8px 10px; border-bottom: 1px solid #e5e7eb; margin-bottom: 4px; display: grid; gap: 2px; }
+.dangNhapMenuTen span { font-size: 12px; color: #6b7280; }
+.dangNhapMenu button { text-align: left; padding: 8px 10px; border: 0; background: none; border-radius: 6px; cursor: pointer; font: inherit; }
+.dangNhapMenu button:hover { background: #f1f5f9; }
+.dangNhapNen { position: fixed; inset: 0; z-index: 3000; background: #0006; display: grid; place-items: center; padding: 16px; }
+.dangNhapHop {
+  width: min(380px, 100%); background: #fff; color: #1f2937; border-radius: 14px; padding: 22px;
+  display: grid; gap: 12px; box-shadow: 0 16px 40px #0004;
+}
+.dangNhapHop h2 { margin: 0; font-size: 18px; color: #0f5a55; }
+.dangNhapGhiChu { margin: 0; font-size: 13px; color: #4b5563; }
+.dangNhapHop label { display: grid; gap: 5px; font-size: 13px; font-weight: 600; }
+.dangNhapHop input { padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 15px; font-weight: 400; }
+.dangNhapLoi { color: #b91c1c; background: #fef2f2; border-radius: 8px; padding: 8px 10px; font-size: 13px; }
+.dangNhapNutBar { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+.dangNhapNutBar button { padding: 9px 16px; border-radius: 8px; border: 1px solid #cbd5e1; background: #fff; cursor: pointer; font: inherit; }
+.dangNhapNutBar button.chinh { background: #0f5a55; border-color: #0f5a55; color: #fff; font-weight: 600; }
+.dangNhapNutBar button:disabled { opacity: .55; cursor: default; }
+@media (max-width: 760px) {
+  .dangNhapXa { margin-left: 10px; }
+  .dangNhapXa .dangNhapNut { padding: 7px 10px; font-size: 11px; max-width: 130px; overflow: hidden; text-overflow: ellipsis; }
+}
+
+/* Tìm thửa theo tọa độ Google Maps / mã định danh (02/12/2026) */
+.filterHint {
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--muted, #5b6472);
+}

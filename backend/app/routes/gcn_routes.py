@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from flask import Blueprint, Response, jsonify, request
 
+from ..repositories import gcn_repository
 from ..services import gcn_service
 from ..utils.validators import check_import_token
 
@@ -394,3 +395,19 @@ def sync_all_nguon_gcn():
     if error_response:
         return error_response
     return jsonify(data)
+
+
+@gcn_bp.get("/api/tong-hop-hsq")
+def tong_hop_hsq():
+    # Trang "/tong-hop-hsq" — tổng hợp hồ sơ quét theo xã (không kèm link).
+    rows, error_response = gcn_repository.tong_hop_hsq_xa()
+    if error_response:
+        return error_response
+    rows = rows or []
+    computed = [r.get("computed_at") for r in rows if r.get("computed_at")]
+    cap_nhat = max(computed) if computed else None
+    if hasattr(cap_nhat, "isoformat"):
+        cap_nhat = cap_nhat.isoformat()
+    for r in rows:
+        r.pop("computed_at", None)
+    return jsonify({"theo_xa": rows, "cap_nhat_luc": cap_nhat})

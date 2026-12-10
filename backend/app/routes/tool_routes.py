@@ -41,6 +41,7 @@ TOOL_RPC = {
     "delete_thua_dat_not_in",
     "upsert_thua_dat_diff",
     "batch_upsert_dong_bo_du_lieu",
+    "cap_nhat_ten_chu_mplis",
     "thua_dat_nhom3_trong_ranh",
     "luu_ranh_du_an_va_danh_dau_nhom3",
     "danh_sach_ranh_du_an",

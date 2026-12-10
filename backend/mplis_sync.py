@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import re
 import threading
 import time
 import uuid
@@ -34,6 +35,9 @@ SESSION_ERROR_MESSAGE = (
 )
 
 BATCH_UPSERT_RPC = "batch_upsert_dong_bo_du_lieu"
+# Ghi tên chủ MPLIS ("thongTinChu") vào thua_dat.ten_chu (22/11/2026) — xem
+# public.cap_nhat_ten_chu_mplis trong webgiskh113/supabase/schema.sql.
+TEN_CHU_RPC = "cap_nhat_ten_chu_mplis"
 UPSERT_BATCH_SIZE = 500
 
 _USER_AGENT = (
@@ -226,13 +230,63 @@ def map_record(row: dict[str, Any]) -> dict[str, Any] | None:
         "khong_xac_dinh_csdlqg_dan_cu": trang_thai_xac_thuc not in (0, 1),
         "van_hanh_24_7": van_hanh is True,
         "khong_van_hanh_24_7": van_hanh is False,
-        "phan_loai_ke_hoach_2959": "Nhóm 1" if nhom_1 is True else "Nhóm 2",
+        # 08/12/2026: phân nhóm đúng như MPLIS (Kế hoạch 2959): Nhóm 1 = đăng ký đáp ứng
+        # nhóm 1 VÀ đã đồng bộ 3 khối thông tin — giống thuadatgml/mplis_sync.py.
+        "phan_loai_ke_hoach_2959": "Nhóm 1" if (nhom_1 is True and dong_bo_3_khoi is True) else "Nhóm 2",
         # Số sêri GCN lấy thẳng từ MPLIS ("thongTinGiayChungNhan") — khác
         # du_lieu_gcn.sophathanhgcn (nhập tay form Nhóm 4). Dùng để đối
         # chiếu trùng GCN khi nhập "Danh mục hồ sơ lưu trữ" (xem
         # public.danhmuchoso_them trong supabase/schema.sql).
         "so_gcn_mplis": (str(so_gcn).strip() or None) if so_gcn is not None else None,
     }
+
+
+# =========================================================
+# TÊN CHỦ (thongTinChu) -> thua_dat.ten_chu
+#
+# 1 thửa có thể có nhiều record MPLIS (nhiều GCN/đăng ký) và 1 record có thể
+# ghi nhiều chủ ("Bà A và Ông B"). Gom tất cả chủ khác nhau của thửa, nối
+# bằng "; " (yêu cầu người dùng 22/11/2026). Chỉ tách "và" khi phía sau là
+# danh xưng (Ông/Bà/Hộ...) để không cắt nhầm tên tổ chức có chữ "và".
+# MPLIS không có tên chủ thì GIỮ tên chủ đang có (không xoá).
+# =========================================================
+
+_TACH_CHU = re.compile(
+    r"\s*;\s*|\s+và\s+(?=(?:Ông|Bà|Hộ|Anh|Chị|Cụ|Cô|Chú|ông|bà|hộ)\b)"
+)
+
+
+def tach_ten_chu(value: Any) -> list[str]:
+    if not isinstance(value, str):
+        return []
+    out = []
+    for part in _TACH_CHU.split(value):
+        part = " ".join(part.split()).strip(" ,;")
+        if part and part not in out:
+            out.append(part)
+    return out
+
+
+def gom_ten_chu(store: dict, key: tuple, row: dict[str, Any]) -> bool:
+    """Thêm chủ của `row` vào store[key]; trả True nếu có chủ mới."""
+    names = tach_ten_chu(row.get("thongTinChu"))
+    if not names:
+        return False
+    cur = store.setdefault(key, [])
+    changed = False
+    for n in names:
+        if n not in cur:
+            cur.append(n)
+            changed = True
+    return changed
+
+
+def rows_ten_chu(store: dict, keys) -> list[dict[str, Any]]:
+    return [
+        {"ma_xa": k[0], "so_to": k[1], "so_thua": k[2], "ten_chu": "; ".join(store[k])}
+        for k in keys
+        if store.get(k)
+    ]
 
 
 # =========================================================
@@ -282,6 +336,25 @@ def batch_upsert_db(database_url: str, rows: list[dict[str, Any]]) -> list[dict[
         pool.putconn(conn)
 
 
+def cap_nhat_ten_chu_db(database_url: str, rows: list[dict[str, Any]]) -> int:
+    """Gọi public.cap_nhat_ten_chu_mplis, trả số thửa đổi tên chủ."""
+    if not rows:
+        return 0
+    pool = _get_pg_pool(database_url)
+    conn = pool.getconn()
+    try:
+        conn.autocommit = True
+        with conn.cursor() as cur:
+            cur.execute("set statement_timeout = %s", (60_000,))
+            cur.execute(
+                f"select public.{TEN_CHU_RPC}(p_rows => %(p_rows)s)",
+                {"p_rows": psycopg2.extras.Json(rows)},
+            )
+            return int(cur.fetchone()[0] or 0)
+    finally:
+        pool.putconn(conn)
+
+
 def update_single_parcel(
     ma_xa: str,
     so_to: str,
@@ -321,6 +394,22 @@ def update_single_parcel(
         return {"status": "error", "mapped": mapped}
 
     was_insert = bool(written[0].get("was_insert"))
+    # Tên chủ: gom mọi record MPLIS của đúng thửa này (nhiều GCN -> nhiều chủ).
+    key = (mapped["ma_xa"], mapped["so_to"], mapped["so_thua"])
+    store: dict = {}
+    for row in data:
+        if (
+            str(row.get("xaId")) == key[0]
+            and _safe_int(row.get("soHieuToBanDo")) == key[1]
+            and _safe_int(row.get("soThuTuThua")) == key[2]
+        ):
+            gom_ten_chu(store, key, row)
+    ten_chu_rows = rows_ten_chu(store, [key])
+    try:
+        cap_nhat_ten_chu_db(database_url, ten_chu_rows)
+    except psycopg2.Error:
+        logger.exception("cap_nhat_ten_chu_mplis lỗi (1 thửa %s)", key)
+    mapped["ten_chu"] = ten_chu_rows[0]["ten_chu"] if ten_chu_rows else None
     return {"status": "inserted" if was_insert else "updated", "mapped": mapped}
 
 
@@ -348,10 +437,12 @@ class JobState:
     inserted: int = 0
     duplicates: int = 0
     errors: int = 0
+    ten_chu_cap_nhat: int = 0
     message: str = ""
     started_at: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
     finished_at: str | None = None
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
+    _chu: dict = field(default_factory=dict, repr=False)
 
     def snapshot(self) -> dict[str, Any]:
         with self._lock:
@@ -365,6 +456,7 @@ class JobState:
                 "updated": self.updated,
                 "inserted": self.inserted,
                 "duplicates": self.duplicates,
+                "ten_chu_cap_nhat": self.ten_chu_cap_nhat,
                 "errors": self.errors,
                 "percent": percent,
                 "message": self.message,
@@ -402,6 +494,7 @@ def _process_page(
 ) -> None:
     batch: list[dict[str, Any]] = []
     batch_keys: list[tuple[str, int, int]] = []
+    chu_doi: list[tuple[str, int, int]] = []
 
     for row in data:
         mapped = map_record(row)
@@ -411,6 +504,8 @@ def _process_page(
             continue
 
         key = (mapped["ma_xa"], mapped["so_to"], mapped["so_thua"])
+        if gom_ten_chu(job._chu, key, row) and key not in chu_doi:  # noqa: SLF001
+            chu_doi.append(key)
         if key in seen_keys:
             with job._lock:  # noqa: SLF001
                 job.duplicates += 1
@@ -450,6 +545,17 @@ def _process_page(
                     job.inserted += 1
                 else:
                     job.updated += 1
+
+    # Tên chủ: ghi sau dong_bo_du_lieu; lỗi ở đây chỉ ghi log, không làm hỏng job.
+    rows = rows_ten_chu(job._chu, chu_doi)  # noqa: SLF001
+    for start in range(0, len(rows), 1000):
+        try:
+            n = cap_nhat_ten_chu_db(database_url, rows[start : start + 1000])
+        except psycopg2.Error:
+            logger.exception("cap_nhat_ten_chu_mplis lỗi (ma_xa=%s)", job.ma_xa)
+            continue
+        with job._lock:  # noqa: SLF001
+            job.ten_chu_cap_nhat += n
 
 
 def _run_ward_job(

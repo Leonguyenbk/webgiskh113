@@ -34,6 +34,9 @@ class Config:
     # Nhóm 3 theo ranh dự án, Ứng thửa) — CHỈ mở /api/tool/* (xem
     # routes/tool_routes.py), phát cho người dùng tool thay cho mật khẩu CSDL.
     TOOL_TOKEN = os.getenv("TOOL_TOKEN", "")
+    # Khoá ký token đăng nhập tài khoản xã (app/services/auth_service.py). Bỏ
+    # trống thì tự sinh 1 lần vào backend/data/.auth_secret (không đưa lên git).
+    AUTH_SECRET = os.getenv("AUTH_SECRET", "")
     # Link Google Sheet danh mục hồ sơ gốc (chia sẻ "bất kỳ ai có link") — đồng bộ
     # định kỳ vào danh_muc_trong_kho, xem services/danh_muc_kho_service.py. Chỉ
     # đặt trong backend/.env (link chứa dữ liệu người sử dụng đất).

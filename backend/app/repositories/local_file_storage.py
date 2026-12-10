@@ -18,8 +18,10 @@ def _safe_name(name: str) -> str:
 
 def resolve_xa_folder(ma_xa: str, ten_xa: str | None = None) -> str:  # noqa: ARG001 - giữ chữ ký cũ
     """Thư mục lưu file của 1 xã — dùng thẳng mã xã (đã kiểm tra hợp lệ ở
-    validate_payload), không cần "tìm hoặc tạo" như Drive."""
-    return _safe_name(ma_xa)
+    validate_payload), không cần "tìm hoặc tạo" như Drive. Hồ sơ mới nộp luôn là
+    thửa chưa đẩy -> <mã xã>/CHUA_DAY (tách thư mục 29/11, scripts/tach_hsq_trang_thai.py
+    chuyển sang DA_DAY khi thửa đã Nhóm 1/2 hoặc đã đẩy VBDLIS)."""
+    return f"{_safe_name(ma_xa)}/CHUA_DAY"
 
 
 def upload_pdf(folder_id: str, filename: str, content: bytes) -> dict:

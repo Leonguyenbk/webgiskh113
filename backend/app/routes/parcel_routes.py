@@ -45,3 +45,12 @@ def parcels_search():
     if error_response:
         return error_response
     return jsonify(data)
+
+
+@parcel_bp.get("/api/parcels/dinh-vi")
+def parcels_dinh_vi():
+    """?q=<vĩ độ, kinh độ | link Google Maps | mã định danh thửa> -> thửa chứa điểm đó."""
+    data, error_response = parcel_service.dinh_vi()
+    if error_response:
+        return error_response
+    return jsonify(data)

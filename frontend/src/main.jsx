@@ -4,11 +4,7 @@ import "leaflet/dist/leaflet.css";
 import "./styles.css";
 import App from "./App.jsx";
 import ToolsPage from "./ToolsPage.jsx";
-import ManageGcnLinksPage from "./ManageGcnLinksPage.jsx";
-import GcnDashboardPage from "./GcnDashboardPage.jsx";
-import ExportGcnNhom2Page from "./ExportGcnNhom2Page.jsx";
 import ExportGcnNhom3Page from "./ExportGcnNhom3Page.jsx";
-import MplisSyncPage from "./MplisSyncPage.jsx";
 import Nhom4FormPage from "./Nhom4FormPage.jsx";
 import ImportRanhThonPage from "./ImportRanhThonPage.jsx";
 import ManageBanDoNenPage from "./ManageBanDoNenPage.jsx";
@@ -18,6 +14,7 @@ import Nhom3ConThieuPage from "./Nhom3ConThieuPage.jsx";
 import Nhom3ConThieuChiTietPage from "./Nhom3ConThieuChiTietPage.jsx";
 import Nhom3DashboardPage from "./Nhom3DashboardPage.jsx";
 import Nhom3TyLePage from "./Nhom3TyLePage.jsx";
+import TongHopHsqPage from "./TongHopHsqPage.jsx";
 import KhuVucDongHoaPage from "./KhuVucDongHoaPage.jsx";
 import DanhMucHoSoPage from "./DanhMucHoSoPage.jsx";
 import ImportDanhMucKhoPage from "./ImportDanhMucKhoPage.jsx";
@@ -60,11 +57,7 @@ function Root() {
     return (
       <ToolsPage
         onNavigateHome={() => navigate("/")}
-        onNavigateGcnLinks={() => navigate("/nguon-gcn")}
-        onNavigateGcnDashboard={() => navigate("/thong-ke-gcn")}
-        onNavigateExportGcnNhom2={() => navigate("/xuat-gcn-nhom2")}
         onNavigateExportGcnNhom3={() => navigate("/xuat-gcn-nhom3")}
-        onNavigateMplisSync={() => navigate("/cap-nhat-mplis")}
         onNavigateNhom4={() => navigate("/nhom-4")}
         onNavigateRanhThon={() => navigate("/import-ranh-thon")}
         onNavigateBanDoNen={() => navigate("/ban-do-nen")}
@@ -73,6 +66,7 @@ function Root() {
         onNavigateNhom3ConThieu={() => navigate("/nhom-3-con-thieu")}
         onNavigateNhom3Dashboard={() => navigate("/nhom-3-dashboard")}
         onNavigateNhom3TyLe={() => navigate("/nhom-3-ty-le")}
+        onNavigateTongHopHsq={() => navigate("/tong-hop-hsq")}
         onNavigateKhuVucDongHoa={() => navigate("/khu-vuc-dong-hoa")}
         onNavigateDanhMucHoSo={() => navigate("/danh-muc-ho-so")}
         onNavigateDanhMucKho={() => navigate("/danh-muc-trong-kho")}
@@ -85,20 +79,8 @@ function Root() {
   if (path.startsWith("/danh-muc-ho-so")) {
     return <DanhMucHoSoPage onNavigateHome={() => navigate("/")} />;
   }
-  if (path.startsWith("/nguon-gcn")) {
-    return <ManageGcnLinksPage onNavigateHome={() => navigate("/")} />;
-  }
-  if (path.startsWith("/thong-ke-gcn")) {
-    return <GcnDashboardPage onNavigateHome={() => navigate("/")} />;
-  }
-  if (path.startsWith("/xuat-gcn-nhom2")) {
-    return <ExportGcnNhom2Page onNavigateHome={() => navigate("/")} />;
-  }
   if (path.startsWith("/xuat-gcn-nhom3")) {
     return <ExportGcnNhom3Page onNavigateHome={() => navigate("/")} />;
-  }
-  if (path.startsWith("/cap-nhat-mplis")) {
-    return <MplisSyncPage onNavigateHome={() => navigate("/")} />;
   }
   // Trang ẩn (chưa công khai, không có link ở /tools): nhập biểu Nhóm 4 bằng
   // AI đọc hồ sơ quét. Phải đứng TRƯỚC "/nhom-4" vì startsWith khớp cả 2.
@@ -122,6 +104,9 @@ function Root() {
   }
   if (path.startsWith("/khu-vuc-dong-hoa")) {
     return <KhuVucDongHoaPage onNavigateHome={() => navigate("/")} />;
+  }
+  if (path.startsWith("/tong-hop-hsq")) {
+    return <TongHopHsqPage onNavigateHome={() => navigate("/")} />;
   }
   if (path.startsWith("/nhom-3-ty-le")) {
     return <Nhom3TyLePage onNavigateHome={() => navigate("/")} />;

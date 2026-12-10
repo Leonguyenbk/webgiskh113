@@ -11,7 +11,9 @@ from ..utils.validators import check_import_token
 nhom4_bp = Blueprint("nhom4", __name__)
 
 
-@nhom4_bp.get("/files/nhom4-scans/<ma_xa>/<filename>")
+# <path:...>: từ 29/11 file nằm trong <mã xã>/DA_DAY|CHUA_DAY/ (scripts/tach_hsq_trang_thai.py);
+# send_from_directory tự chặn "../" thoát khỏi thư mục xã.
+@nhom4_bp.get("/files/nhom4-scans/<ma_xa>/<path:filename>")
 def get_nhom4_scan(ma_xa: str, filename: str):
     # Hồ sơ quét chứa CCCD/thông tin cá nhân — không public như tile bản đồ
     # nền, phải có đúng mã xác thực admin mới tải được.

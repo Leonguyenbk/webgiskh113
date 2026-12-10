@@ -1,3 +1,4 @@
+
 """Áp trực tiếp lên DB: index biểu thức trim(...) cho 3 cột GCN mà
 danhmuchoso_kiem_tra_gcn tra cứu (xem supabase/schema.sql) — trước đó mỗi
 lần kiểm tra quét tuần tự ~3,4 triệu dòng, 2-5 giây/lần. CONCURRENTLY: không

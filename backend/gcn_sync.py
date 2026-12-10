@@ -221,4 +221,33 @@ def sync_source(ma_nguon: str, ten_nguon: str, sheet_url: str) -> int:
             row["madvhc"] = ma_nguon
         rows.append(row)
 
-    return _replace_source_rows(ma_nguon, rows)
+    inserted = _replace_source_rows(ma_nguon, rows)
+    return inserted - _loai_ban_tra_lai(ma_nguon)
+
+
+def _loai_ban_tra_lai(ma_nguon: str) -> int:
+    """03/12/2026: bản ghi đã bị TRẢ LẠI (bảng du_lieu_gcn_tra_lai — vd biểu chủ UBND phường Buôn Ma Thuột,
+    hồ sơ quét không đạt) thì Google Sheet nạp lại cũng bỏ: xóa bản chủ UBND trùng khóa thửa vừa insert.
+    Bản chủ hộ dân cùng thửa vẫn giữ. Lỗi ở đây không làm hỏng lượt đồng bộ."""
+    if ma_nguon == FORM_MA_NGUON:
+        return 0
+    try:
+        from app.repositories.supabase_client import _CursorCtx
+
+        with _CursorCtx(timeout=60) as cur:
+            cur.execute(
+                """
+                delete from public.du_lieu_gcn g
+                where g.ma_nguon = %s
+                  and g.madvhc_soto_sothua in (select t.madvhc_soto_sothua from public.du_lieu_gcn_tra_lai t)
+                  and (unaccent(lower(coalesce(g.tentochuc, '') || ' ' || coalesce(g.hovatenchusudung, '')))
+                      ~ '(ubnd|uy ban nhan dan)'
+                    -- 06/12/2026: loại toàn bộ đơn đăng ký CHUACOGIAY của cả xã (Ea Ly 22237)
+                    or (g.madvhc in (%s) and g.sophathanhgcn ilike 'CHUACOGIAY%%'))
+                """,
+                (ma_nguon, "22237"),
+            )
+            return cur.rowcount or 0
+    except Exception as exc:  # noqa: BLE001
+        print(f"[gcn_sync] bỏ qua lọc bản trả lại ({ma_nguon}): {exc}")
+        return 0

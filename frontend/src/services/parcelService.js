@@ -20,6 +20,15 @@ export function getParcelsByBounds(params, { signal, errorFallback } = {}) {
   });
 }
 
+// Tìm thửa theo "vĩ độ, kinh độ" / link Google Maps / mã định danh thửa (geohash).
+export function dinhViThua(q, { signal } = {}) {
+  return request("/api/parcels/dinh-vi", {
+    params: { q },
+    signal,
+    errorFallback: "Không tìm được thửa theo tọa độ / mã định danh",
+  });
+}
+
 export function searchParcels(params, { signal, errorFallback } = {}) {
   return request("/api/parcels/search", {
     params,
@@ -115,4 +124,8 @@ export function getNhom3Trend(params, { signal } = {}) {
     signal,
     errorFallback: "Không tải được trend tiến độ Nhóm 3",
   });
+}
+
+export function getTongHopHsq({ signal } = {}) {
+  return request("/api/tong-hop-hsq", { signal, errorFallback: "Không tải được tổng hợp hồ sơ quét" });
 }

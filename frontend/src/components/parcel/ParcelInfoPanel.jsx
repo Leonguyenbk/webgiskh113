@@ -92,12 +92,21 @@ export default function ParcelInfoPanel({
             <dd>{Number(parcel.dien_tich).toLocaleString("vi-VN")} m²</dd>
           </div>
 
-          <div>
-            <dt>Tên chủ ĐK (sổ mục kê cũ)</dt>
-            <dd>
-              <EmptyValue>{parcel.ten_chu_dk}</EmptyValue>
-            </dd>
-          </div>
+          {[
+            ["Tên chủ sử dụng", parcel.ten_chu],
+            ["Tên chủ ĐK (sổ mục kê cũ)", parcel.ten_chu_dk],
+          ].map(([nhan, giaTri]) => (
+            <div key={nhan}>
+              <dt>{nhan}</dt>
+              <dd>
+                {parcel.an_thong_tin_chu ? (
+                  <span className="empty">🔒 Đăng nhập tài khoản xã để xem</span>
+                ) : (
+                  <EmptyValue>{giaTri}</EmptyValue>
+                )}
+              </dd>
+            </div>
+          ))}
 
           <div>
             <dt>Phân loại KH 2959</dt>

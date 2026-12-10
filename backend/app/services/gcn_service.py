@@ -9,6 +9,7 @@ import requests
 from flask import current_app, jsonify
 from openpyxl import Workbook, load_workbook
 from openpyxl.styles import PatternFill
+from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 
 import gcn_sync
 from ..repositories import gcn_repository, nhom4_repository
@@ -111,7 +112,9 @@ _MAU_TANAN_FLOAT_FIELDS = {
 
 
 def _mau_tanan_cell_value(field: str, raw_value):
-    value = (raw_value or "").strip() if isinstance(raw_value, str) else raw_value
+    # Bỏ ký tự điều khiển (mã 0-31 trừ tab/xuống dòng) lẫn trong dữ liệu nguồn —
+    # openpyxl ném IllegalCharacterError làm hỏng cả file xuất (lỗi Ea Ly 27/11).
+    value = ILLEGAL_CHARACTERS_RE.sub("", raw_value).strip() if isinstance(raw_value, str) else raw_value
     if value in (None, ""):
         return None
     if field in _MAU_TANAN_INT_FIELDS:
@@ -479,18 +482,27 @@ def _parse_to_giam_sat(raw: str | None):
 
 
 # nhom3_tong_hop mất ~11s (gộp ~1,8 triệu dòng cache) trong khi cache Nhóm 3
-# chỉ đổi mỗi 2 giờ — giữ kết quả vài phút. Khóa để nhiều người mở trang cùng
-# lúc khi hết hạn chỉ tính 1 lần. Kết quả dùng chung: nơi gọi không được sửa.
-_TONG_HOP_CACHE_GIAY = 300
-_tong_hop_cache: dict[int | None, tuple[datetime, dict]] = {}
+# chỉ đổi mỗi 2 giờ. 04/12/2026: giữ kết quả chừng nào computed_at của
+# nhom3_trang_thai_cache chưa đổi (trước đây chỉ 5 phút -> tải lại trang sau
+# 5 phút lại chạy truy vấn 11s). Tối đa 2 giờ để vẫn nhận các bảng nhỏ sửa tay
+# (ghi chú xã, loại 1-2-3...). Khóa để nhiều người mở trang cùng lúc khi hết
+# hạn chỉ tính 1 lần. Kết quả dùng chung: nơi gọi không được sửa.
+_TONG_HOP_CACHE_GIAY = 7200
+_tong_hop_cache: dict[int | None, tuple[datetime, object, dict]] = {}
 _tong_hop_lock = threading.Lock()
 
 
 def _nhom3_tong_hop_co_cache(to_giam_sat: int | None):
+    moc = gcn_repository.nhom3_cache_computed_at()
+
     def con_han():
         cached = _tong_hop_cache.get(to_giam_sat)
-        if cached and (datetime.now(_GIO_VN) - cached[0]).total_seconds() < _TONG_HOP_CACHE_GIAY:
-            return cached[1]
+        if (
+            cached
+            and cached[1] == moc
+            and (datetime.now(_GIO_VN) - cached[0]).total_seconds() < _TONG_HOP_CACHE_GIAY
+        ):
+            return cached[2]
         return None
 
     result = con_han()
@@ -505,7 +517,7 @@ def _nhom3_tong_hop_co_cache(to_giam_sat: int | None):
             return None, error_response
         if not isinstance(result, dict):
             result = {}
-        _tong_hop_cache[to_giam_sat] = (datetime.now(_GIO_VN), result)
+        _tong_hop_cache[to_giam_sat] = (datetime.now(_GIO_VN), moc, result)
         return result, None
 
 
@@ -518,6 +530,7 @@ def get_nhom3_tong_hop(to_giam_sat_raw: str | None = None):
     if error_response:
         return None, error_response
 
+    lam_nong_nen()
     result, error_response = _nhom3_tong_hop_co_cache(to_giam_sat)
     if error_response:
         return None, error_response
@@ -540,8 +553,43 @@ def get_nhom3_tong_hop(to_giam_sat_raw: str | None = None):
 
 # nhom3_ty_le_gui_xuong mất ~4s (nối danh sách ~1,8 triệu thửa với cache)
 # trong khi cache Nhóm 3 chỉ đổi mỗi 2 giờ — giữ kết quả vài phút.
-_TY_LE_CACHE_GIAY = 300
-_ty_le_cache: dict[int | None, tuple[datetime, dict]] = {}
+# 04/12/2026: như tong_hop — giữ tới khi nhom3_trang_thai_cache tính lại (tối đa 2 giờ).
+_TY_LE_CACHE_GIAY = 7200
+_ty_le_cache: dict[int | None, tuple[datetime, object, dict]] = {}
+_ty_le_lock = threading.Lock()
+
+
+def _ty_le_co_cache(to_giam_sat: int | None):
+    moc = gcn_repository.nhom3_cache_computed_at()
+
+    def con_han():
+        cached = _ty_le_cache.get(to_giam_sat)
+        if (
+            cached
+            and cached[1] == moc
+            and (datetime.now(_GIO_VN) - cached[0]).total_seconds() < _TY_LE_CACHE_GIAY
+        ):
+            return cached[2]
+        return None
+
+    result = con_han()
+    if result is not None:
+        return result, None
+    with _ty_le_lock:
+        result = con_han()
+        if result is not None:
+            return result, None
+        result, error_response = gcn_repository.nhom3_ty_le_gui_xuong(to_giam_sat)
+        if error_response:
+            return None, error_response
+        if not isinstance(result, dict):
+            result = {}
+        result.setdefault("gui_xuong", 0)
+        result.setdefault("nhom_1", 0)
+        result.setdefault("da_nhap_bieu", 0)
+        result.setdefault("theo_xa", [])
+        _ty_le_cache[to_giam_sat] = (datetime.now(_GIO_VN), moc, result)
+        return result, None
 
 
 def get_nhom3_ty_le_gui_xuong(to_giam_sat_raw: str | None = None):
@@ -551,23 +599,36 @@ def get_nhom3_ty_le_gui_xuong(to_giam_sat_raw: str | None = None):
     to_giam_sat, error_response = _parse_to_giam_sat(to_giam_sat_raw)
     if error_response:
         return None, error_response
+    lam_nong_nen()
+    return _ty_le_co_cache(to_giam_sat)
 
-    now = datetime.now(_GIO_VN)
-    cached = _ty_le_cache.get(to_giam_sat)
-    if cached and (now - cached[0]).total_seconds() < _TY_LE_CACHE_GIAY:
-        return cached[1], None
 
-    result, error_response = gcn_repository.nhom3_ty_le_gui_xuong(to_giam_sat)
-    if error_response:
-        return None, error_response
-    if not isinstance(result, dict):
-        result = {}
-    result.setdefault("gui_xuong", 0)
-    result.setdefault("nhom_1", 0)
-    result.setdefault("da_nhap_bieu", 0)
-    result.setdefault("theo_xa", [])
-    _ty_le_cache[to_giam_sat] = (now, result)
-    return result, None
+# Tính sẵn (chạy nền) tong_hop + ty_le cho "tất cả" và 4 tổ giám sát — lọc theo tổ
+# lần đầu không phải chờ ~11s. Gọi khi có người mở trang Nhóm 3 và sau mỗi lần refresh
+# cache; chỉ chạy lại khi computed_at của nhom3_trang_thai_cache đổi.
+_lam_nong_lock = threading.Lock()
+_lam_nong_trang_thai = {"dang_chay": False, "moc": None}
+
+
+def lam_nong_nen(bat_buoc: bool = False):
+    moc = gcn_repository.nhom3_cache_computed_at()
+    with _lam_nong_lock:
+        if _lam_nong_trang_thai["dang_chay"] or (not bat_buoc and _lam_nong_trang_thai["moc"] == moc):
+            return
+        _lam_nong_trang_thai["dang_chay"] = True
+
+    def chay():
+        try:
+            for to in (None, 1, 2, 3, 4):
+                _nhom3_tong_hop_co_cache(to)
+                _ty_le_co_cache(to)
+            _lam_nong_trang_thai["moc"] = moc
+        except Exception:  # noqa: BLE001 - làm nóng lỗi thì để request thật tự tính
+            pass
+        finally:
+            _lam_nong_trang_thai["dang_chay"] = False
+
+    threading.Thread(target=chay, name="lam-nong-nhom3", daemon=True).start()
 
 
 def export_nhom3_tong_hop_xlsx(to_giam_sat_raw: str | None = None):
@@ -807,6 +868,9 @@ def refresh_nhom3_cache():
     if error_response:
         return None, error_response
     _tong_hop_cache.clear()
+    _ty_le_cache.clear()
+    # Tính sẵn mọi biến thể (tất cả + 4 tổ) chạy nền ngay sau refresh.
+    lam_nong_nen(bat_buoc=True)
     # Hàm SQL trả về số dòng đã ghi vào cache (PostgREST bọc trong scalar).
     rows = result if isinstance(result, int) else None
     return {"ok": True, "rows": rows}, None

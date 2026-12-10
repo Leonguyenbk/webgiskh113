@@ -44,3 +44,7 @@ backend/logs/
 # nguồn, không cần theo dõi trong git.
 kh2959bmt.net.txt
 
+
+# Tài khoản xã: khoá ký token + file Excel mật khẩu cấp cho xã — KHÔNG đưa lên git.
+backend/data/.auth_secret
+backend/data/tai_khoan/

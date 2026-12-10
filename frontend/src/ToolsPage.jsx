@@ -1,29 +1,6 @@
-// Điền tên tool + link Google Drive thực tế vào đây.
-const TOOLS = [
-  {
-    name: "Tool Xóa đơn",
-    description: "Công cụ Tkinter hỗ trợ xử lý dữ liệu đăng ký đất đai trên MPLIS theo ba chế độ: kiểm tra, kiểm tra rồi xóa và xóa thẳng. Tool tự lấy phiên đăng nhập, đọc danh sách tờ/thửa từ Excel, tra cứu đơn, xuất kết quả định dạng màu, tự lưu sau mỗi 5 thửa, đồng thời có tiến trình, nhật ký và chức năng dừng an toàn.",
-    driveUrl: "https://drive.google.com/file/d/1jUBp0VzvoxI8qbKeeTWxcPwwWfdry6qh/view?usp=sharing",
-  },
-  {
-    name: "Tool 2",
-    description: "Công cụ Tkinter hỗ trợ xử lý dữ liệu đăng ký đất đai trên MPLIS theo ba chế độ: kiểm tra, kiểm tra rồi xóa và xóa thẳng. Tool tự lấy phiên đăng nhập, đọc danh sách tờ/thửa từ Excel, tra cứu đơn, xuất kết quả định dạng màu, tự lưu sau mỗi 5 thửa, đồng thời có tiến trình, nhật ký và chức năng dừng an toàn.",
-    driveUrl: "",
-  },
-  {
-    name: "Tool 3",
-    description: "Mô tả ngắn về công dụng của tool này.",
-    driveUrl: "",
-  },
-];
-
 export default function ToolsPage({
   onNavigateHome,
-  onNavigateGcnLinks,
-  onNavigateGcnDashboard,
-  onNavigateExportGcnNhom2,
   onNavigateExportGcnNhom3,
-  onNavigateMplisSync,
   onNavigateNhom4,
   onNavigateRanhThon,
   onNavigateBanDoNen,
@@ -33,35 +10,20 @@ export default function ToolsPage({
   onNavigateNhom3Dashboard,
   onNavigateKhuVucDongHoa,
   onNavigateNhom3TyLe,
+  onNavigateTongHopHsq,
   onNavigateDanhMucHoSo,
   onNavigateDanhMucKho,
 }) {
   const ADMIN_TOOLS = [
     {
-      name: "⇪ Nhập đường link",
-      description: "Quản lý danh sách link Google Sheet cho công cụ đồng bộ GCN.",
-      onNavigate: onNavigateGcnLinks,
-    },
-    {
-      name: "📊 Thống kê thu thập",
-      description: "Tỉ lệ thửa đất đã nhập biểu GCN theo từng xã/phường.",
-      onNavigate: onNavigateGcnDashboard,
-    },
-    {
-      name: "⬇ Xuất GCN Nhóm 2",
-      description:
-        "Tải Excel các dòng du_lieu_gcn của thửa đã thu thập nhưng đang thuộc Nhóm 2 (KH 2959), chọn theo xã/phường.",
-      onNavigate: onNavigateExportGcnNhom2,
+      name: "🗂 Tổng hợp hồ sơ quét",
+      description: "Theo xã: số biểu đã nhập, file scan, thiếu hồ sơ quét, thiếu TBXN, chưa ký số, file vượt dung lượng.",
+      onNavigate: onNavigateTongHopHsq,
     },
     {
       name: "⬇ Xuất Excel Nhóm 3",
       description: "Xuất thông tin thu thập được theo mẫu.",
       onNavigate: onNavigateExportGcnNhom3,
-    },
-    {
-      name: "🔄 Cập nhật MPLIS",
-      description: "Lấy trạng thái thửa đất từ MPLIS, cập nhật vào dong_bo_du_lieu (1 thửa hoặc cả xã).",
-      onNavigate: onNavigateMplisSync,
     },
     {
       name: "📝 Nhập biểu Nhóm 4",
@@ -155,25 +117,6 @@ export default function ToolsPage({
             >
               Mở
             </a>
-          </article>
-        ))}
-
-        {TOOLS.map((tool) => (
-          <article className="toolCard" key={tool.name}>
-            <h2>{tool.name}</h2>
-            <p>{tool.description}</p>
-            {tool.driveUrl ? (
-              <a
-                className="downloadButton"
-                href={tool.driveUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                ⬇ Tải về (Google Drive)
-              </a>
-            ) : (
-              <span className="downloadButton disabled">Chưa có link</span>
-            )}
           </article>
         ))}
       </section>

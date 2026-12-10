@@ -149,7 +149,13 @@ export function isThuaTrung(properties = {}) {
 // Thửa chồng đè, thửa vụn đã xoá khỏi danh sách nên thuộc ngoai_ds_gui_xa.
 // Thửa tham chiếu không gian do Chi nhánh KV làm nên cũng không hiện.
 export function isNhom3TrongDsGuiXa(properties = {}) {
+  // 02/12/2026: chỉ giữ thửa CÒN THIẾU đúng như số liệu Nhóm 3
+  // (n3_con_thieu = trong DS gửi xã, không Nhóm 1/2/tham chiếu, chưa nhập
+  // biểu — lấy từ nhom3_trang_thai_cache), bỏ đất tổ chức, nông lâm trường,
+  // dự án.
   return (
+    Boolean(properties.n3_con_thieu) &&
+    !properties.dat_to_chuc &&
     !properties.co_gcn &&
     !properties.tham_chieu_kg &&
     !properties.ngoai_ds_gui_xa &&
