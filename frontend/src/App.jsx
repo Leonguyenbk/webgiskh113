@@ -34,6 +34,7 @@ import DangNhapXa from "./components/auth/DangNhapXa";
 import { dinhViThua, getXaList } from "./services/parcelService";
 import { getRanhGioiThonAllCached, getRanhGioiXaCached } from "./services/ranhThonService";
 import { searchBanDoNen } from "./services/mapSheetService";
+import { getQuyHoachThua, laAdmin, mauLoaiQuyHoach } from "./services/quyHoachService";
 import {
   DU_AN_COLOR,
   DU_AN_LABEL,
@@ -122,6 +123,8 @@ export default function App({ onNavigateTools, onNavigateNhom4 }) {
   // vừa bấm (hiện ở panel), `selectedIds` là toàn bộ tập đã chọn.
   const [selectedIds, setSelectedIds] = useState(() => new Set());
   const [onlySelected, setOnlySelected] = useState(false);
+  // Quy hoạch cắt theo thửa đang chọn (chỉ admin): { thuaId, loading, data, error }.
+  const [quyHoach, setQuyHoach] = useState(null);
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -663,6 +666,40 @@ export default function App({ onNavigateTools, onNavigateNhom4 }) {
   }, [data, query, xaNameByCode, onlySelected, selectedIds, chiNhom3TrongDsGuiXa]);
 
   const selectedFeature = selected?.feature || null;
+
+  // Bấm 1 thửa -> nếu là tài khoản quản trị thì tải phần quy hoạch của thửa
+  // (GET /api/quy-hoach/thua/<id>) để panel liệt kê và bản đồ tô màu từng
+  // phần. Người khác không gọi (backend cũng trả 403).
+  const selectedId = selected?.id ?? null;
+  useEffect(() => {
+    if (selectedId === null || !laAdmin()) {
+      setQuyHoach(null);
+      return undefined;
+    }
+    const controller = new AbortController();
+    setQuyHoach({ thuaId: selectedId, loading: true, data: null, error: "" });
+    getQuyHoachThua(selectedId, { signal: controller.signal })
+      .then((d) => setQuyHoach({ thuaId: selectedId, loading: false, data: d, error: "" }))
+      .catch((err) => {
+        if (err?.name === "AbortError") return;
+        setQuyHoach({ thuaId: selectedId, loading: false, data: null, error: err?.message || "Lỗi tải quy hoạch" });
+      });
+    return () => controller.abort();
+  }, [selectedId]);
+
+  const quyHoachGeoJson = useMemo(() => {
+    const phan = quyHoach?.data?.phan || [];
+    if (!phan.length) return null;
+    return {
+      type: "FeatureCollection",
+      features: phan.map((p, i) => ({
+        type: "Feature",
+        id: `qh-${quyHoach.thuaId}-${i}`,
+        geometry: p.geometry,
+        properties: { loai_dat: p.loai_dat, ten_loai: p.ten_loai, dien_tich: p.dien_tich, ty_le: p.ty_le },
+      })),
+    };
+  }, [quyHoach]);
 
   const style = useCallback(
     (feature) => {
@@ -1465,6 +1502,21 @@ export default function App({ onNavigateTools, onNavigateNhom4 }) {
               </LayersControl.Overlay>
             </LayersControl>
 
+            {quyHoachGeoJson && (
+              <GeoJSON
+                key={`qh-${quyHoach?.thuaId}`}
+                data={quyHoachGeoJson}
+                interactive={false}
+                style={(f) => ({
+                  color: "#111827",
+                  weight: 1,
+                  dashArray: f.properties.loai_dat ? null : "4 3",
+                  fillColor: mauLoaiQuyHoach(f.properties.loai_dat),
+                  fillOpacity: f.properties.loai_dat ? 0.75 : 0.25,
+                })}
+              />
+            )}
+
             <FitBounds focusFeature={selectedFeature} focusTick={focusTick} />
           </MapContainer>
 
@@ -1603,6 +1655,7 @@ export default function App({ onNavigateTools, onNavigateNhom4 }) {
             onClose={() => setSelected(null)}
             onZoom={() => setFocusTick((value) => value + 1)}
             onNhapNhom4={onNavigateNhom4}
+            quyHoach={quyHoach?.thuaId === selected?.id ? quyHoach : null}
           />
         </div>
       </section>

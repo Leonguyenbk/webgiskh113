@@ -3,9 +3,63 @@ import { useEffect, useState } from "react";
 import { DU_AN_COLOR, DU_AN_LABEL, GCN_COLOR, GCN_LABEL, GROUP_LABELS, NGOAI_DS_COLOR, NGOAI_DS_LABEL, THAM_CHIEU_KG_COLOR, THAM_CHIEU_KG_LABEL, NONG_LAM_TRUONG_COLOR, NONG_LAM_TRUONG_LABEL, THUA_TRUNG_COLOR, getGroupColor, getGroupKey, isNgoaiDsGuiXa, isNhom12, isNongLamTruong, isThamChieuKg, isThuaTrung } from "../../utils/constants";
 import { googleMapsDirectionsUrl } from "../../utils/geometry";
 import ParcelMissingInfo from "./ParcelMissingInfo";
+import { mauLoaiQuyHoach } from "../../services/quyHoachService";
 
 function EmptyValue({ children }) {
   return children ? children : <span className="empty">Chưa có</span>;
+}
+
+// Phần quy hoạch của thửa (chỉ admin — App.jsx chỉ truyền quyHoach khi
+// tài khoản quản trị): mỗi dòng 1 loại đất quy hoạch, màu khớp phần tô
+// trên bản đồ, diện tích tính theo hình thể thửa.
+function QuyHoachThua({ quyHoach }) {
+  const { loading, data, error } = quyHoach;
+  const fmt = (v) => Number(v || 0).toLocaleString("vi-VN", { maximumFractionDigits: 1 });
+  return (
+    <div className="quyHoachThua" style={{ margin: "10px 0", padding: "8px 10px", border: "1px solid #cbd5e1", borderRadius: 8, background: "#f8fafc" }}>
+      <div style={{ fontWeight: 600, marginBottom: 6 }}>Quy hoạch sử dụng đất</div>
+      {loading && <div className="empty">Đang tải quy hoạch…</div>}
+      {error && <div style={{ color: "#b91c1c" }}>{error}</div>}
+      {!loading && !error && data && !data.co_quy_hoach && (
+        <div className="empty">Thửa không nằm trong vùng quy hoạch đã nạp</div>
+      )}
+      {!loading && !error && data?.co_quy_hoach && (
+        <table style={{ width: "100%", fontSize: 12, borderCollapse: "collapse" }}>
+          <thead>
+            <tr style={{ textAlign: "left", color: "#475569" }}>
+              <th style={{ padding: "2px 4px" }}>Loại đất quy hoạch</th>
+              <th style={{ padding: "2px 4px", textAlign: "right" }}>m²</th>
+              <th style={{ padding: "2px 4px", textAlign: "right" }}>%</th>
+            </tr>
+          </thead>
+          <tbody>
+            {data.phan.map((p, i) => (
+              <tr key={i} style={{ borderTop: "1px solid #e2e8f0" }}>
+                <td style={{ padding: "3px 4px" }}>
+                  <span
+                    style={{
+                      display: "inline-block", width: 12, height: 12, marginRight: 6, verticalAlign: "middle",
+                      border: p.loai_dat ? "1px solid #111827" : "1px dashed #111827",
+                      backgroundColor: mauLoaiQuyHoach(p.loai_dat),
+                    }}
+                  />
+                  {p.ten_loai}
+                  {p.ten_nhom && <div style={{ color: "#64748b", fontSize: 11, marginLeft: 18 }}>{p.ten_nhom}{p.giai_doan ? ` · ${p.giai_doan}` : ""}</div>}
+                </td>
+                <td style={{ padding: "3px 4px", textAlign: "right", whiteSpace: "nowrap" }}>{fmt(p.dien_tich)}</td>
+                <td style={{ padding: "3px 4px", textAlign: "right", whiteSpace: "nowrap" }}>{fmt(p.ty_le)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {!loading && !error && data?.co_quy_hoach && (
+        <div style={{ color: "#64748b", fontSize: 11, marginTop: 4 }}>
+          Diện tích theo hình thể thửa ({fmt(data.dien_tich_hinh_the)} m²); nguồn {data.phan.find((p) => p.nguon)?.nguon}.
+        </div>
+      )}
+    </div>
+  );
 }
 
 // Khung "Thông tin thửa đất" bên phải bản đồ (desktop) / bottom-sheet
@@ -19,6 +73,7 @@ export default function ParcelInfoPanel({
   onClose,
   onZoom,
   onNhapNhom4,
+  quyHoach,
 }) {
   // Trên điện thoại mặc định thu gọn (chỉ hiện số tờ/số thửa) — đỡ che
   // bản đồ. Đổi sang thửa khác thì thu gọn lại từ đầu, không giữ trạng
@@ -196,6 +251,8 @@ export default function ParcelInfoPanel({
             </div>
           )}
         </dl>
+
+        {quyHoach && <QuyHoachThua quyHoach={quyHoach} />}
 
         <ParcelMissingInfo dongBo={parcel.dong_bo} />
 
