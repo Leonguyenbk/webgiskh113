@@ -14,50 +14,41 @@ function EmptyValue({ children }) {
 // trên bản đồ, diện tích tính theo hình thể thửa.
 function QuyHoachThua({ quyHoach }) {
   const { loading, data, error } = quyHoach;
-  const fmt = (v) => Number(v || 0).toLocaleString("vi-VN", { maximumFractionDigits: 1 });
+  const fmt = (v) => Number(v || 0).toLocaleString("vi-VN", { maximumFractionDigits: 0 });
+  const nguon = data?.phan?.find((p) => p.nguon)?.nguon;
   return (
-    <div className="quyHoachThua" style={{ margin: "10px 0", padding: "8px 10px", border: "1px solid #cbd5e1", borderRadius: 8, background: "#f8fafc" }}>
-      <div style={{ fontWeight: 600, marginBottom: 6 }}>Quy hoạch sử dụng đất</div>
-      {loading && <div className="empty">Đang tải quy hoạch…</div>}
+    <div className="quyHoachThua" style={{ margin: "6px 0", fontSize: 12, lineHeight: 1.35 }}>
+      <div
+        style={{ fontWeight: 600, color: "#475569", marginBottom: 2 }}
+        title={data?.co_quy_hoach ? `Nguồn ${nguon}; diện tích theo hình thể thửa (${fmt(data.dien_tich_hinh_the)} m²)` : undefined}
+      >
+        Quy hoạch{nguon ? ` (${nguon})` : ""}
+      </div>
+      {loading && <div className="empty">Đang tải…</div>}
       {error && <div style={{ color: "#b91c1c" }}>{error}</div>}
-      {!loading && !error && data && !data.co_quy_hoach && (
-        <div className="empty">Thửa không nằm trong vùng quy hoạch đã nạp</div>
-      )}
-      {!loading && !error && data?.co_quy_hoach && (
-        <table style={{ width: "100%", fontSize: 12, borderCollapse: "collapse" }}>
-          <thead>
-            <tr style={{ textAlign: "left", color: "#475569" }}>
-              <th style={{ padding: "2px 4px" }}>Loại đất quy hoạch</th>
-              <th style={{ padding: "2px 4px", textAlign: "right" }}>m²</th>
-              <th style={{ padding: "2px 4px", textAlign: "right" }}>%</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data.phan.map((p, i) => (
-              <tr key={i} style={{ borderTop: "1px solid #e2e8f0" }}>
-                <td style={{ padding: "3px 4px" }}>
-                  <span
-                    style={{
-                      display: "inline-block", width: 12, height: 12, marginRight: 6, verticalAlign: "middle",
-                      border: p.loai_dat ? "1px solid #111827" : "1px dashed #111827",
-                      backgroundColor: mauLoaiQuyHoach(p.loai_dat),
-                    }}
-                  />
-                  {p.ten_loai}
-                  {p.ten_nhom && <div style={{ color: "#64748b", fontSize: 11, marginLeft: 18 }}>{p.ten_nhom}{p.giai_doan ? ` · ${p.giai_doan}` : ""}</div>}
-                </td>
-                <td style={{ padding: "3px 4px", textAlign: "right", whiteSpace: "nowrap" }}>{fmt(p.dien_tich)}</td>
-                <td style={{ padding: "3px 4px", textAlign: "right", whiteSpace: "nowrap" }}>{fmt(p.ty_le)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-      {!loading && !error && data?.co_quy_hoach && (
-        <div style={{ color: "#64748b", fontSize: 11, marginTop: 4 }}>
-          Diện tích theo hình thể thửa ({fmt(data.dien_tich_hinh_the)} m²); nguồn {data.phan.find((p) => p.nguon)?.nguon}.
-        </div>
-      )}
+      {!loading && !error && data && !data.co_quy_hoach && <div className="empty">Ngoài vùng quy hoạch đã nạp</div>}
+      {!loading && !error && data?.co_quy_hoach &&
+        data.phan.map((p, i) => (
+          <div
+            key={i}
+            style={{ display: "flex", alignItems: "center", gap: 5, padding: "1px 0" }}
+            title={p.ten_nhom ? `${p.ten_nhom}${p.giai_doan ? ` · ${p.giai_doan}` : ""}` : "Phần thửa không nằm trong vùng quy hoạch nào (thường là đường)"}
+          >
+            <span
+              style={{
+                flex: "0 0 10px", height: 10,
+                border: p.loai_dat ? "1px solid #111827" : "1px dashed #111827",
+                backgroundColor: mauLoaiQuyHoach(p.loai_dat),
+              }}
+            />
+            <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+              {p.loai_dat ? p.ten_loai : "Ngoài QH (đường…)"}
+            </span>
+            <span style={{ whiteSpace: "nowrap", color: "#334155" }}>
+              {fmt(p.dien_tich)} m² · <strong>{fmt(p.ty_le)}%</strong>
+            </span>
+          </div>
+        ))}
     </div>
   );
 }
