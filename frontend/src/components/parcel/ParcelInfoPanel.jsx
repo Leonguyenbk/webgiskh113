@@ -12,7 +12,7 @@ function EmptyValue({ children }) {
 // Phần quy hoạch của thửa (chỉ admin — App.jsx chỉ truyền quyHoach khi
 // tài khoản quản trị): mỗi dòng 1 loại đất quy hoạch, màu khớp phần tô
 // trên bản đồ, diện tích tính theo hình thể thửa.
-function QuyHoachThua({ quyHoach }) {
+function QuyHoachThua({ quyHoach, tieuDe = "Quy hoạch", ghiChu = "" }) {
   const { loading, data, error } = quyHoach;
   const fmt = (v) => Number(v || 0).toLocaleString("vi-VN", { maximumFractionDigits: 0 });
   const nguon = data?.phan?.find((p) => p.nguon)?.nguon;
@@ -22,17 +22,18 @@ function QuyHoachThua({ quyHoach }) {
         style={{ fontWeight: 600, color: "#475569", marginBottom: 2 }}
         title={data?.co_quy_hoach ? `Nguồn ${nguon}; diện tích theo hình thể thửa (${fmt(data.dien_tich_hinh_the)} m²)` : undefined}
       >
-        Quy hoạch{nguon ? ` (${nguon})` : ""}
+        {tieuDe}{nguon ? ` (${nguon})` : ""}
+        {ghiChu && <span style={{ fontWeight: 400, color: "#64748b" }}> · {ghiChu}</span>}
       </div>
-      {loading && <div className="empty">Đang tải…</div>}
+      {loading && !data && <div className="empty">Đang tải…</div>}
       {error && <div style={{ color: "#b91c1c" }}>{error}</div>}
       {!loading && !error && data && !data.co_quy_hoach && <div className="empty">Ngoài vùng quy hoạch đã nạp</div>}
-      {!loading && !error && data?.co_quy_hoach &&
+      {!error && data?.co_quy_hoach &&
         data.phan.map((p, i) => (
           <div
             key={i}
             style={{ display: "flex", alignItems: "center", gap: 5, padding: "1px 0" }}
-            title={p.ten_nhom ? `${p.ten_nhom}${p.giai_doan ? ` · ${p.giai_doan}` : ""}` : "Phần thửa không nằm trong vùng quy hoạch nào (thường là đường)"}
+            title={p.so_thua ? `${p.ten_nhom || "Ngoài quy hoạch"} · có trong ${p.so_thua} thửa` : p.ten_nhom ? `${p.ten_nhom}${p.giai_doan ? ` · ${p.giai_doan}` : ""}` : "Phần thửa không nằm trong vùng quy hoạch nào (thường là đường)"}
           >
             <span
               style={{
@@ -65,6 +66,7 @@ export default function ParcelInfoPanel({
   onZoom,
   onNhapNhom4,
   quyHoach,
+  quyHoachTongHop,
 }) {
   // Trên điện thoại mặc định thu gọn (chỉ hiện số tờ/số thửa) — đỡ che
   // bản đồ. Đổi sang thửa khác thì thu gọn lại từ đầu, không giữ trạng
@@ -243,7 +245,20 @@ export default function ParcelInfoPanel({
           )}
         </dl>
 
-        {quyHoach && <QuyHoachThua quyHoach={quyHoach} />}
+        {quyHoachTongHop && (
+          <QuyHoachThua
+            quyHoach={quyHoachTongHop}
+            tieuDe={`Quy hoạch ${quyHoachTongHop.so_thua} thửa đã chọn`}
+            ghiChu={
+              quyHoachTongHop.loading
+                ? `đang tải ${quyHoachTongHop.da_tai}/${quyHoachTongHop.so_thua}`
+                : quyHoachTongHop.bi_cat
+                  ? "chỉ tính 300 thửa đầu"
+                  : ""
+            }
+          />
+        )}
+        {quyHoach && <QuyHoachThua quyHoach={quyHoach} tieuDe={quyHoachTongHop ? "Quy hoạch thửa đang xem" : "Quy hoạch"} />}
 
         <ParcelMissingInfo dongBo={parcel.dong_bo} />
 

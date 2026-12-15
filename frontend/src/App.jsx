@@ -115,6 +115,9 @@ const CARTO_DARK_URL = "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r
 
 // Nới khung quanh phạm vi dữ liệu để không sót thửa nằm sát mép, đơn vị độ.
 const EXTENT_PADDING = 0.01;
+// Quy hoạch theo thửa khi chọn nhiều thửa: tối đa số thửa tải/tô, số request song song.
+const QH_TOI_DA_THUA = 300;
+const QH_SONG_SONG = 6;
 
 export default function App({ onNavigateTools, onNavigateNhom4 }) {
   const [data, setData] = useState(null);
@@ -123,8 +126,10 @@ export default function App({ onNavigateTools, onNavigateNhom4 }) {
   // vừa bấm (hiện ở panel), `selectedIds` là toàn bộ tập đã chọn.
   const [selectedIds, setSelectedIds] = useState(() => new Set());
   const [onlySelected, setOnlySelected] = useState(false);
-  // Quy hoạch cắt theo thửa đang chọn (chỉ admin): { thuaId, loading, data, error }.
-  const [quyHoach, setQuyHoach] = useState(null);
+  // Quy hoạch cắt theo thửa (chỉ admin): cache id thửa -> { loading, data, error }
+  // dùng chung cho thửa đang mở panel và mọi thửa đang chọn (Ctrl/Shift).
+  const quyHoachCacheRef = useRef(new Map());
+  const [quyHoachTick, setQuyHoachTick] = useState(0);
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -667,39 +672,104 @@ export default function App({ onNavigateTools, onNavigateNhom4 }) {
 
   const selectedFeature = selected?.feature || null;
 
-  // Bấm 1 thửa -> nếu là tài khoản quản trị thì tải phần quy hoạch của thửa
-  // (GET /api/quy-hoach/thua/<id>) để panel liệt kê và bản đồ tô màu từng
-  // phần. Người khác không gọi (backend cũng trả 403).
+  // Thửa đang mở panel + mọi thửa đang chọn (Ctrl/Shift) -> nếu là tài khoản
+  // quản trị thì tải phần quy hoạch từng thửa (GET /api/quy-hoach/thua/<id>,
+  // cache theo id, tối đa QH_SONG_SONG request cùng lúc) để bản đồ tô màu
+  // toàn bộ và panel cộng gộp. Người khác không gọi (backend cũng trả 403).
   const selectedId = selected?.id ?? null;
+  const quyHoachIds = useMemo(() => {
+    const ids = new Set(selectedIds);
+    if (selectedId !== null) ids.add(selectedId);
+    return [...ids].slice(0, QH_TOI_DA_THUA);
+  }, [selectedIds, selectedId]);
+  const laQuanTri = selectedId !== null || selectedIds.size > 0 ? laAdmin() : false;
+
   useEffect(() => {
-    if (selectedId === null || !laAdmin()) {
-      setQuyHoach(null);
-      return undefined;
-    }
-    const controller = new AbortController();
-    setQuyHoach({ thuaId: selectedId, loading: true, data: null, error: "" });
-    getQuyHoachThua(selectedId, { signal: controller.signal })
-      .then((d) => setQuyHoach({ thuaId: selectedId, loading: false, data: d, error: "" }))
-      .catch((err) => {
-        if (err?.name === "AbortError") return;
-        setQuyHoach({ thuaId: selectedId, loading: false, data: null, error: err?.message || "Lỗi tải quy hoạch" });
+    if (!laQuanTri) return undefined;
+    const cache = quyHoachCacheRef.current;
+    // Thửa lần trước tải lỗi thì thử lại khi tập chọn đổi.
+    const canTai = quyHoachIds.filter((id) => !cache.has(id) || cache.get(id).error);
+    if (!canTai.length) return undefined;
+    canTai.forEach((id) => cache.set(id, { loading: true, data: null, error: "" }));
+    setQuyHoachTick((t) => t + 1);
+    const hangDoi = [...canTai];
+    const chay = async () => {
+      while (hangDoi.length) {
+        const id = hangDoi.shift();
+        try {
+          const d = await getQuyHoachThua(id);
+          cache.set(id, { loading: false, data: d, error: "" });
+        } catch (err) {
+          cache.set(id, { loading: false, data: null, error: err?.message || "Lỗi tải quy hoạch" });
+        }
+        // Luôn báo cập nhật (kể cả khi tập chọn đã đổi) — request đang chạy
+        // vẫn ghi vào cache dùng chung, không bị huỷ.
+        setQuyHoachTick((t) => t + 1);
+      }
+    };
+    for (let i = 0; i < Math.min(QH_SONG_SONG, canTai.length); i += 1) chay();
+    return undefined;
+  }, [quyHoachIds, laQuanTri]);
+
+  // Thửa đang mở panel.
+  const quyHoach = useMemo(() => {
+    if (!laQuanTri || selectedId === null) return null;
+    return quyHoachCacheRef.current.get(selectedId) || { loading: true, data: null, error: "" };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [laQuanTri, selectedId, quyHoachTick]);
+
+  // Cộng gộp theo loại đất quy hoạch cho toàn bộ thửa đang chọn (>= 2 thửa).
+  const quyHoachTongHop = useMemo(() => {
+    if (!laQuanTri || quyHoachIds.length < 2) return null;
+    const cache = quyHoachCacheRef.current;
+    const nhom = new Map();
+    let tongDt = 0;
+    let daTai = 0;
+    quyHoachIds.forEach((id) => {
+      const e = cache.get(id);
+      if (!e || e.loading) return;
+      daTai += 1;
+      if (!e.data) return;
+      tongDt += Number(e.data.dien_tich_hinh_the || 0);
+      (e.data.phan || []).forEach((p) => {
+        const k = p.loai_dat || "";
+        const cur = nhom.get(k) || { loai_dat: p.loai_dat, ten_loai: p.ten_loai, ten_nhom: p.ten_nhom, nguon: p.nguon, dien_tich: 0, so_thua: 0 };
+        cur.dien_tich += Number(p.dien_tich || 0);
+        cur.so_thua += 1;
+        nhom.set(k, cur);
       });
-    return () => controller.abort();
-  }, [selectedId]);
+    });
+    const phan = [...nhom.values()]
+      .map((x) => ({ ...x, ty_le: tongDt ? (x.dien_tich / tongDt) * 100 : null }))
+      .sort((x, y) => (!x.loai_dat) - (!y.loai_dat) || y.dien_tich - x.dien_tich);
+    return {
+      so_thua: quyHoachIds.length,
+      da_tai: daTai,
+      bi_cat: selectedIds.size + (selectedId !== null && !selectedIds.has(selectedId) ? 1 : 0) > QH_TOI_DA_THUA,
+      loading: daTai < quyHoachIds.length,
+      data: { co_quy_hoach: phan.some((x) => x.loai_dat), dien_tich_hinh_the: tongDt, phan },
+      error: "",
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [laQuanTri, quyHoachIds, quyHoachTick]);
 
   const quyHoachGeoJson = useMemo(() => {
-    const phan = quyHoach?.data?.phan || [];
-    if (!phan.length) return null;
-    return {
-      type: "FeatureCollection",
-      features: phan.map((p, i) => ({
-        type: "Feature",
-        id: `qh-${quyHoach.thuaId}-${i}`,
-        geometry: p.geometry,
-        properties: { loai_dat: p.loai_dat, ten_loai: p.ten_loai, dien_tich: p.dien_tich, ty_le: p.ty_le },
-      })),
-    };
-  }, [quyHoach]);
+    if (!laQuanTri) return null;
+    const cache = quyHoachCacheRef.current;
+    const features = [];
+    quyHoachIds.forEach((id) => {
+      (cache.get(id)?.data?.phan || []).forEach((p, i) => {
+        features.push({
+          type: "Feature",
+          id: `qh-${id}-${i}`,
+          geometry: p.geometry,
+          properties: { loai_dat: p.loai_dat, ten_loai: p.ten_loai, dien_tich: p.dien_tich, ty_le: p.ty_le },
+        });
+      });
+    });
+    return features.length ? { type: "FeatureCollection", features } : null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [laQuanTri, quyHoachIds, quyHoachTick]);
 
   const style = useCallback(
     (feature) => {
@@ -1504,7 +1574,7 @@ export default function App({ onNavigateTools, onNavigateNhom4 }) {
 
             {quyHoachGeoJson && (
               <GeoJSON
-                key={`qh-${quyHoach?.thuaId}`}
+                key={`qh-${quyHoachTick}-${quyHoachIds.join(",")}`}
                 data={quyHoachGeoJson}
                 interactive={false}
                 style={(f) => ({
@@ -1655,7 +1725,8 @@ export default function App({ onNavigateTools, onNavigateNhom4 }) {
             onClose={() => setSelected(null)}
             onZoom={() => setFocusTick((value) => value + 1)}
             onNhapNhom4={onNavigateNhom4}
-            quyHoach={quyHoach?.thuaId === selected?.id ? quyHoach : null}
+            quyHoach={quyHoach}
+            quyHoachTongHop={quyHoachTongHop}
           />
         </div>
       </section>
