@@ -2110,7 +2110,16 @@ as $$
         and trim(coalesce(g.loaidat1, '')) <> ''
         and trim(coalesce(g.dientich1, '')) <> ''
         and public._nhom3_nguon_goc_hop_le(g.nguongoc1)
-        and trim(coalesce(g.hinhthucsudung1, '')) <> ''
+        -- 15/12/2026 (người dùng): đất UBND quản lý (chủ là tổ chức + nguồn gốc
+        -- "Nhà nước giao đất để quản lý") không cần hình thức sử dụng.
+        and (
+            trim(coalesce(g.hinhthucsudung1, '')) <> ''
+            or (
+                trim(coalesce(g.tentochuc, '')) <> ''
+                and regexp_replace(lower(extensions.unaccent(coalesce(g.nguongoc1, ''))), '\s+', ' ', 'g')
+                    ~ '(nha nuo+c|nn) giao.{0,10}quan ly'
+            )
+        )
         and trim(coalesce(g.thoihansudung1, '')) <> ''
         and (
             starts_with(trim(coalesce(g.sophathanhgcn, '')), 'CHUACOGIAY_')
